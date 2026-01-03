@@ -1,252 +1,309 @@
----
-description: "基于WebSocket的ASR系统功能实现的任务列表"
----
+# 任务清单：基于WebSocket的ASR系统
 
-# 任务：基于WebSocket的ASR系统
+**功能分支**: `001-websocket-asr`
+**创建日期**: 2026-01-02
+**来源**: `plan.md`, `spec.md`, `research.md`, `data-model.md`, `contracts/websocket-api.md`
+**更新说明**: 添加了用户故事1.5 - 实时VAD状态回传
 
-**输入**: 设计文档来自 `/specs/001-websocket-asr/`
-**前提条件**: plan.md（必需）, spec.md（用户故事必需）, research.md, data-model.md, contracts/
+## 概述
 
-**测试**: 包含基于plan.md和research.md中定义的测试策略的测试任务。
+构建一个高并发、低延迟的实时语音转录服务，通过WebSocket提供实时音频流式传输。系统采用分层架构，将WebSocket网关与ASR推理工作器分离，实现轻量级网关与高性能推理的职责分离。支持双处理管道：在线管道（Paraformer-online）提供低延迟实时结果，离线管道（FunASR-Nano）提供高精度校正结果。新增功能：实时VAD状态回传给客户端。
 
-**组织**: 任务按用户故事分组，以实现每个故事的独立实现和测试。
+## 技术栈
 
-## 格式: `[ID] [P?] [Story] 描述`
+- **语言**: Python 3.11+ (pyproject.toml要求==3.11)
+- **主要依赖**: FastAPI ^0.104.1, websockets ^12.0, torch ^2.8.0, silero-vad, funasr ^1.2.9, numpy ^1.24.0, pydantic ^2.5.0, multiprocessing (标准库)
+- **测试**: pytest ^7.4.0, pytest-asyncio ^0.21.0, pytest-cov ^4.1.0
+- **依赖管理**: uv
+- **存储**: N/A (音频数据仅瞬态处理，不持久存储)
+- **目标平台**: Linux服务器，支持Docker部署
 
-- **[P]**: 可以并行运行（不同文件，无依赖）
-- **[Story]**: 此任务属于哪个用户故事（例如，US1、US2、US3）
-- 在描述中包含确切的文件路径
+## 依赖关系图
 
-## 路径约定
-
-- **单一项目**: `src/`, `tests/` 在仓库根目录（根据plan.md结构）
-- 源代码包: `src/asr_streaming_server/` 包含子目录：gateway/, vad/, asr/, models/, services/, utils/
-- 测试目录: `tests/unit/`, `tests/integration/`, `tests/contract/`
-
-## 阶段1：设置（共享基础设施）
-
-**目的**: 项目初始化和基本结构
-
-- [ ] T001 按照实施计划在 `src/asr_streaming_server/` 中创建项目结构及子目录
-- [ ] T002 使用uv依赖管理初始化Python项目：`pyproject.toml`
-- [ ] T003 [P] 配置代码检查和格式化工具（ruff, black）
-- [ ] T004 [P] 设置环境配置系统：`.env` 文件和配置模块
-- [ ] T005 [P] 创建容器部署的Dockerfile和docker-compose.yml
-- [ ] T006 [P] 创建模型权重目录结构：`models/` 带README
-
----
-
-## 阶段2：基础（阻塞性前提条件）
-
-**目的**: 核心基础设施，必须在任何用户故事实现之前完成
-
-**⚠️ 关键**: 在此阶段完成前不能开始任何用户故事工作
-
-- [ ] T007 在 `src/asr_streaming_server/utils/logging.py` 中设置结构化日志记录基础设施
-- [ ] T008 在 `src/asr_streaming_server/config.py` 中实现配置管理
-- [ ] T009 [P] 根据data-model.md在 `src/asr_streaming_server/models/__init__.py` 中创建基础Pydantic模型
-- [ ] T010 [P] 在 `src/asr_streaming_server/gateway/health.py` 中实现健康检查端点
-- [ ] T011 [P] 在 `src/asr_streaming_server/gateway/connection_manager.py` 中创建基础WebSocket连接管理器
-- [ ] T012 [P] 在 `src/asr_streaming_server/gateway/validation.py` 中实现WebSocket消息验证工具
-- [ ] T013 在 `src/asr_streaming_server/utils/process_pool.py` 中设置进程池基类
-- [ ] T014 在 `src/asr_streaming_server/utils/queue_manager.py` 中实现多进程队列管理
-- [ ] T015 在 `src/asr_streaming_server/utils/errors.py` 中创建错误类型和处理
-- [ ] T016 在 `src/asr_streaming_server/utils/metrics.py` 中设置监控指标收集
-
-**检查点**: 基础就绪 - 现在可以并行开始用户故事实现
-
----
-
-## 阶段3：用户故事1 - 实时语音识别（优先级: P1）🎯 MVP
-
-**目标**: 通过WebSocket流式传输音频数据并接收低延迟（<500ms）的实时语音识别结果
-
-**独立测试**: 通过WebSocket发送音频帧并验证在500ms内返回部分识别结果。即使没有离线校正，系统也能工作。
-
-### 用户故事1的测试
-
-> **注意：首先编写这些测试，确保在实现前它们失败**
-
-- [ ] T017 [P] [US1] 在 `tests/contract/test_handshake.py` 中的WebSocket握手合约测试
-- [ ] T018 [P] [US1] 在 `tests/contract/test_audio_frame.py` 中的音频帧处理合约测试
-- [ ] T019 [P] [US1] 在 `tests/integration/test_realtime_pipeline.py` 中的实时识别管道集成测试
-- [ ] T020 [P] [US1] 在 `tests/unit/test_vad_pool.py` 中的VAD进程池单元测试
-- [ ] T021 [P] [US1] 在 `tests/unit/test_online_asr_pool.py` 中的在线ASR进程池单元测试
-
-### 用户故事1的实现
-
-- [ ] T022 [P] [US1] 在 `src/asr_streaming_server/gateway/server.py` 中实现WebSocket网关服务器
-- [ ] T023 [P] [US1] 在 `src/asr_streaming_server/gateway/handshake.py` 中实现握手处理
-- [ ] T024 [P] [US1] 在 `src/asr_streaming_server/gateway/audio_pipeline.py` 中实现音频帧处理管道
-- [ ] T025 [P] [US1] 在 `src/asr_streaming_server/vad/pool.py` 中创建VAD进程池实现
-- [ ] T026 [P] [US1] 在 `src/asr_streaming_server/vad/model.py` 中集成Silero-VAD模型
-- [ ] T027 [P] [US1] 在 `src/asr_streaming_server/asr/online_pool.py` 中创建在线ASR进程池
-- [ ] T028 [P] [US1] 在 `src/asr_streaming_server/asr/online_model.py` 中集成Paraformer-online模型
-- [ ] T029 [US1] 在 `src/asr_streaming_server/services/realtime_service.py` 中实现实时结果聚合
-- [ ] T030 [US1] 在 `src/asr_streaming_server/gateway/orchestrator.py` 中将网关连接到VAD和在线ASR池
-- [ ] T031 [US1] 在 `src/asr_streaming_server/gateway/backpressure.py` 中添加音频帧的背压处理
-- [ ] T032 [US1] 在 `src/asr_streaming_server/utils/privacy.py` 中实现隐私保护（不记录音频/文本）
-
-**检查点**: 此时，用户故事1应完全功能且可独立测试
-
----
-
-## 阶段4：用户故事2 - 端点检测和离线校正（优先级: P2）
-
-**目标**: 检测话语端点并在离线处理后提供最终、更准确的转录
-
-**独立测试**: 发送完整的音频片段并验证接收到实时部分结果和最终校正结果。离线校正可独立于并发连接处理进行测试。
-
-### 用户故事2的测试
-
-- [ ] T033 [P] [US2] 在 `tests/contract/test_final_result.py` 中的最终结果交付合约测试
-- [ ] T034 [P] [US2] 在 `tests/integration/test_offline_pipeline.py` 中的离线校正管道集成测试
-- [ ] T035 [P] [US2] 在 `tests/unit/test_offline_asr_pool.py` 中的离线ASR进程池单元测试
-- [ ] T036 [P] [US2] 在 `tests/unit/test_eou_detection.py` 中的EOU检测逻辑单元测试
-
-### 用户故事2的实现
-
-- [ ] T037 [P] [US2] 在 `src/asr_streaming_server/vad/eou_detector.py` 中增强VAD以检测话语端点
-- [ ] T038 [P] [US2] 在 `src/asr_streaming_server/asr/offline_pool.py` 中创建离线ASR进程池
-- [ ] T039 [P] [US2] 在 `src/asr_streaming_server/asr/offline_model.py` 中集成FunASR-Nano模型
-- [ ] T040 [US2] 在 `src/asr_streaming_server/services/offline_queue.py` 中实现离线任务队列管理
-- [ ] T041 [US2] 在 `src/asr_streaming_server/gateway/result_delivery.py` 中添加向WebSocket客户端交付最终结果
-- [ ] T042 [US2] 在 `src/asr_streaming_server/gateway/orchestrator.py` 中将离线管道与网关协调器集成
-- [ ] T043 [US2] 在 `src/asr_streaming_server/services/correction_service.py` 中实现结果校正（在线与离线）逻辑
-
-**检查点**: 此时，用户故事1和2都应独立工作
-
----
-
-## 阶段5：用户故事3 - 说话人分离和声纹支持（优先级: P3）
-
-**目标**: 识别音频中的不同说话人，并可选择使用声纹匹配进行说话人归属
-
-**独立测试**: 发送多说话人音频并验证说话人ID在结果中正确分配。声纹功能可单独测试。
-
-### 用户故事3的测试
-
-- [ ] T044 [P] [US3] 在 `tests/contract/test_diarization.py` 中的说话人分离模式握手合约测试
-- [ ] T045 [P] [US3] 在 `tests/integration/test_diarization_pipeline.py` 中的说话人分离管道集成测试
-- [ ] T046 [P] [US3] 在 `tests/unit/test_speaker_profile.py` 中的说话人配置文件处理单元测试
-
-### 用户故事3的实现
-
-- [ ] T047 [P] [US3] 在 `src/asr_streaming_server/services/diarization_service.py` 中实现说话人分离模式
-- [ ] T048 [P] [US3] 在 `src/asr_streaming_server/models/speaker_profile.py` 中创建说话人配置文件模型和存储
-- [ ] T049 [P] [US3] 在 `src/asr_streaming_server/services/voiceprint_service.py` 中添加声纹库处理
-- [ ] T050 [US3] 在 `src/asr_streaming_server/services/diarization_integration.py` 中将说话人分离与识别管道集成
-- [ ] T051 [US3] 在 `src/asr_streaming_server/services/result_enrichment.py` 中增强识别结果，包含说话人ID
-- [ ] T052 [US3] 在 `src/asr_streaming_server/gateway/message_formatter.py` 中更新WebSocket消息以包含说话人元数据
-
-**检查点**: 此时，所有用户故事都应独立功能
-
----
-
-## 阶段6：完善和跨领域关注点
-
-**目的**: 影响多个用户故事的改进
-
-- [ ] T053 [P] `docs/` 和 README.md 中的文档更新
-- [ ] T054 [P] 跨所有模块的代码清理和重构
-- [ ] T055 [P] 跨所有故事的性能优化
-- [ ] T056 [P] `tests/unit/` 中的边界情况额外单元测试
-- [ ] T057 安全加固（输入验证、速率限制）
-- [ ] T058 运行 quickstart.md 端到端验证
-- [ ] T059 实现生产监控的全面日志记录
-- [ ] T060 添加 Prometheus 指标端点 `/metrics`
-
----
-
-## 依赖关系和执行顺序
-
-### 阶段依赖
-
-- **设置（阶段1）**: 无依赖 - 可以立即开始
-- **基础（阶段2）**: 依赖于设置完成 - 阻塞所有用户故事
-- **用户故事（阶段3+）**: 都依赖于基础阶段完成
-  - 然后可以并行进行用户故事（如果有人员）
-  - 或按优先级顺序（P1 → P2 → P3）顺序进行
-- **完善（最后阶段）**: 依赖于所有所需用户故事完成
-
-### 用户故事依赖
-
-- **用户故事1（P1）**: 可以在基础（阶段2）之后开始 - 不依赖其他故事
-- **用户故事2（P2）**: 可以在基础（阶段2）之后开始 - 依赖于US1的VAD和在线ASR基础设施
-- **用户故事3（P3）**: 可以在基础（阶段2）之后开始 - 依赖于US1的识别管道，可以独立于US2
-
-### 每个用户故事内部
-
-- 测试（如果包含）必须在实现前编写并失败
-- 模型先于服务
-- 服务先于端点
-- 核心实现先于集成
-- 故事完成后再转到下一个优先级
-
-### 并行机会
-
-- 所有标记为[P]的设置任务可以并行运行
-- 所有标记为[P]的基础任务可以并行运行（在阶段2内）
-- 一旦基础阶段完成，所有用户故事可以并行开始（如果团队容量允许）
-- 用户故事中所有标记为[P]的测试可以并行运行
-- 故事中标记为[P]的模型可以并行运行
-- 不同的用户故事可以由不同的团队成员并行工作
-
----
-
-## 并行示例：用户故事1
-
-```bash
-# 同时启动用户故事1的所有测试：
-任务："在tests/contract/test_handshake.py中的WebSocket握手合约测试"
-任务："在tests/contract/test_audio_frame.py中的音频帧处理合约测试"
-任务："在tests/integration/test_realtime_pipeline.py中的实时识别管道集成测试"
-
-# 同时启动用户故事1的所有模型：
-任务："在src/asr_streaming_server/vad/pool.py中创建VAD进程池实现"
-任务："在src/asr_streaming_server/vad/model.py中集成Silero-VAD模型"
-任务："在src/asr_streaming_server/asr/online_pool.py中创建在线ASR进程池"
+```
+US1 (P1) ──┐
+           ├── 所有用户故事依赖Setup和Foundational阶段
+US1.5 (P2)─┤
+US2 (P2) ──┘
 ```
 
----
+**并行执行机会**:
+- Setup阶段任务可以并行执行
+- Foundational阶段任务可以并行执行
+- US1阶段：数据模型、服务层、API层可以并行开发
+- US1.5阶段：VAD状态模型、服务层扩展、API层扩展可以并行开发
+- US2阶段：离线队列、离线ASR服务可以并行开发
+
+## 阶段1: 项目设置
+
+### 目标
+建立项目基础结构，配置开发环境，准备依赖管理。
+
+### 独立测试标准
+- 项目结构符合plan.md中的定义
+- uv依赖管理正常工作
+- 可以运行基本的Python脚本
+
+### 任务
+- [X] T001 创建项目根目录结构（src/, tests/, weights/, samples/, specs/）
+- [X] T002 [P] 创建pyproject.toml配置Python 3.11和主要依赖
+- [X] T003 [P] 创建uv.lock文件并安装依赖
+- [X] T004 [P] 创建.gitignore文件排除临时文件和模型权重
+- [X] T005 [P] 创建README.md项目概述文档
+- [X] T006 [P] 创建CLAUDE.md项目开发指南
+- [X] T007 [P] 创建Dockerfile用于容器化部署
+- [X] T008 [P] 创建docker-compose.yml用于本地开发和生产部署
+- [X] T009 [P] 创建.env.example环境变量模板
+- [X] T010 [P] 创建scripts/目录和测试客户端脚本
+
+## 阶段2: 基础架构
+
+### 目标
+实现共享的基础设施组件，为所有用户故事提供支持。
+
+### 独立测试标准
+- 配置管理系统正常工作
+- 日志系统输出结构化JSON日志
+- 工具函数可以通过单元测试
+
+### 任务
+- [X] T011 [P] 创建配置管理系统src/config/settings.py
+- [X] T012 [P] 创建常量定义src/config/constants.py
+- [X] T013 [P] 实现结构化日志系统src/utils/logging.py
+- [X] T014 [P] 实现指标收集系统src/utils/metrics.py
+- [X] T015 [P] 实现数据验证工具src/utils/validation.py
+- [X] T016 [P] 创建健康检查端点src/api/health/__init__.py
+- [X] T017 [P] 实现进程池管理器基础类src/services/__init__.py
+- [X] T018 [P] 创建权重目录结构weights/silero-vad/, weights/paraformer-online/, weights/funasr-nano/
+
+## 阶段3: 用户故事1 - 实时语音识别 (P1)
+
+### 故事目标
+作为客户端应用程序，我希望通过WebSocket流式传输音频数据并接收低延迟的实时语音识别结果，以便在语音交互期间向最终用户提供即时反馈。
+
+### 独立测试标准
+- 可以通过WebSocket发送音频帧并接收部分识别结果
+- 延迟在500ms以内
+- 支持多个并发连接独立工作
+- VAD检测到语音片段时触发在线ASR处理
+
+### 数据模型任务
+- [X] T019 [P] [US1] 实现完整的WebSocket请求消息模型（header、parameter、payload）src/models/request.py
+- [X] T020 [P] [US1] 实现WebSocket响应消息模型（header、payload）src/models/response.py
+- [X] T021 [P] [US1] 实现RecognitionResult数据模型支持sentence和Progressive类型src/models/transcription.py
+- [X] T022 [P] [US1] 实现AudioPayload数据模型支持base64音频数据src/models/audio.py
+- [X] T023 [P] [US1] 实现错误码枚举和错误消息模型src/models/error.py
+
+### 服务层任务
+- [X] T024 [P] [US1] 实现VAD服务src/services/vad/__init__.py
+- [X] T025 [P] [US1] 实现在线ASR服务src/services/asr_online/__init__.py
+- [X] T026 [P] [US1] 实现音频处理器src/services/processor/__init__.py
+- [X] T027 [P] [US1] 实现消息队列管理器src/services/queue/__init__.py
+- [X] T028 [US1] 集成VAD和在线ASR服务到处理管道src/services/__init__.py
+
+### API层任务
+- [X] T029 [P] [US1] 实现WebSocket端点/tuling/ast/v3的路由处理src/api/websocket/__init__.py
+- [X] T030 [P] [US1] 实现请求消息验证（必需字段检查、格式验证）src/api/websocket/validation.py
+- [X] T031 [P] [US1] 实现音频帧解析（支持完整JSON和简化格式）src/api/websocket/audio.py
+- [X] T032 [P] [US1] 实现响应消息生成（中间结果、最终结果、错误消息）src/api/websocket/response.py
+- [X] T033 [P] [US1] 实现连接状态管理（traceId、sid生成、状态跟踪）src/api/websocket/connection.py
+- [X] T034a [P] [US1] 实现status字段处理逻辑（status=0开始，status=1中间，status=2结束）src/api/websocket/__init__.py
+- [X] T034b [US1] 实现status=2时处理完最后音频数据后主动断开连接src/api/websocket/__init__.py
+- [X] T034c [US1] 集成WebSocket端点到FastAPI应用并配置超时设置src/api/__init__.py
+
+### 测试任务
+- [X] T035 [P] [US1] 编写数据模型单元测试（验证请求/响应格式）tests/unit/models/
+- [X] T036 [P] [US1] 编写WebSocket消息验证单元测试tests/unit/api/websocket/
+- [X] T037 [P] [US1] 编写WebSocket API合约测试（验证完整接口规范）tests/contract/websocket/
+- [X] T038 [US1] 编写集成测试测试完整管道（音频流式传输到识别结果）tests/integration/websocket/
+
+## 阶段4: 用户故事1.5 - 实时VAD状态回传 (P2)
+
+### 故事目标
+作为客户端应用程序，我希望在流式发送音频数据的同时，服务器能够实时返回当前的VAD检测状态（如：有声/无声/端点即将到达），以便我能够在客户端侧判断用户是否已经停止说话，并在确认停止后主动结束语音采集，进入后续的业务处理流程。
+
+### 独立测试标准
+- 可以在不启用在线ASR或离线ASR的情况下测试VAD状态回传
+- 服务器持续返回VAD状态事件（active/inactive/endpoint）
+- 客户端收到VAD状态后可以主动停止发送音频
+- VAD状态变化实时性在100ms内
+
+### 数据模型任务
+- [X] T039 [P] [US1.5] 实现VADStatus数据模型（active/inactive/endpoint状态）src/models/vad_status.py
+- [X] T040 [P] [US1.5] 扩展WebSocket响应消息模型支持VAD状态字段src/models/response.py
+- [X] T041 [P] [US1.5] 实现VAD状态事件数据模型（时间戳、状态、置信度）src/models/vad_status.py
+
+### 服务层任务
+- [X] T042 [P] [US1.5] 扩展VAD服务支持实时状态检测和事件触发src/services/vad/__init__.py
+- [X] T043 [P] [US1.5] 实现VAD状态管理器（状态转换、阈值管理）src/services/vad/state_manager.py
+- [X] T044 [P] [US1.5] 实现VAD状态发布器（事件广播到WebSocket连接）src/services/vad/publisher.py
+- [X] T044a [P] [US1.5] 实现VAD进程池管理器支持多实例并发处理src/services/vad/process_pool.py
+- [X] T044b [P] [US1.5] 重构VAD服务使用进程池进行模型推理（进程间无共享状态）src/services/vad/__init__.py
+- [X] T045 [US1.5] 集成VAD状态回传到处理管道（实时状态反馈）src/services/__init__.py
+
+### API层任务
+- [X] T048 [P] [US1.5] 扩展WebSocket处理器支持VAD状态消息src/api/websocket/__init__.py
+- [X] T049 [P] [US1.5] 实现VAD状态消息生成和序列化src/api/websocket/vad_status.py
+- [X] T050 [P] [US1.5] 实现VAD状态订阅管理（连接级状态订阅）src/api/websocket/connection.py
+- [X] T051 [US1.5] 集成VAD状态回传到WebSocket消息流（与识别结果并行）src/api/websocket/__init__.py
+
+### 测试任务
+- [X] T052 [P] [US1.5] 编写VAD状态数据模型单元测试tests/unit/models/vad_status/
+- [X] T053 [P] [US1.5] 编写VAD状态服务单元测试（状态转换验证）tests/unit/services/vad/
+- [X] T054 [P] [US1.5] 编写VAD状态API合约测试（状态消息格式）tests/contract/websocket/vad_status/
+- [X] T055 [US1.5] 编写VAD状态回传集成测试（完整状态反馈流程）tests/integration/vad_status/
+
+## 阶段5: 用户故事2 - 端点检测和离线校正 (P2)
+
+### 故事目标
+作为客户端应用程序，我希望系统检测到我何时说完话，并在处理后提供最终、更准确的转录，以便为完整的句子获得最佳的识别准确性。
+
+### 独立测试标准
+- VAD检测到话语端点（EOU）时触发离线处理
+- 离线ASR处理完整音频片段并返回最终结果
+- 最终结果比流式结果准确性更高
+- 混合长短话语都能正确处理
+
+### 数据模型任务
+- [ ] T056 [P] [US2] 扩展RecognitionResult支持final类型和ls标志src/models/transcription.py
+- [ ] T057 [P] [US2] 实现ASRTask数据模型（在线/离线任务区分）src/models/__init__.py
+- [ ] T058 [P] [US2] 实现ASRResult数据模型（包含准确性比较）src/models/__init__.py
+
+### 服务层任务
+- [ ] T059 [P] [US2] 实现离线ASR服务（FunASR-Nano集成）src/services/asr_offline/__init__.py
+- [ ] T060 [P] [US2] 扩展消息队列支持离线任务（优先级队列）src/services/queue/__init__.py
+- [ ] T061 [P] [US2] 实现EOU检测和离线触发逻辑（VAD端点检测）src/services/vad/__init__.py
+- [ ] T062 [US2] 集成离线ASR到处理管道（结果准确性比较）src/services/__init__.py
+
+### API层任务
+- [ ] T063 [P] [US2] 扩展WebSocket处理器支持final结果（ls: true）src/api/websocket/__init__.py
+- [ ] T064 [P] [US2] 实现结果分发逻辑（离线结果覆盖在线结果）src/api/websocket/results.py
+- [ ] T065 [US2] 更新连接状态管理支持离线结果跟踪src/api/websocket/connection.py
+
+### 测试任务
+- [ ] T066 [P] [US2] 编写离线ASR服务单元测试（准确性验证）tests/unit/services/asr_offline/
+- [ ] T067 [P] [US2] 编写EOU检测单元测试（端点检测准确性）tests/unit/services/vad/
+- [ ] T068 [US2] 编写离线处理集成测试（完整离线管道）tests/integration/asr_pipeline/
+
+## 阶段6: 完善和跨领域关注点
+
+### 目标
+完善系统功能，处理边界情况，优化性能，确保生产就绪。
+
+### 独立测试标准
+- 所有边界情况都有适当处理
+- 性能指标符合要求
+- 系统在生产环境中稳定运行
+
+### 完善任务
+- [ ] T069 [P] 实现连接中断的优雅处理（空音频帧、超时关闭）src/api/websocket/connection.py
+- [ ] T070 [P] 实现背压控制和队列管理（防止队列溢出）src/services/queue/__init__.py
+- [ ] T071 [P] 实现资源清理和内存管理（进程池清理）src/services/__init__.py
+- [ ] T072 [P] 实现错误处理和恢复机制（错误码映射）src/utils/error_handling.py
+- [ ] T073 [P] 添加Prometheus指标端点（连接数、延迟、错误率）src/api/metrics/__init__.py
+- [ ] T074 [P] 实现模型健康检查（ASR/VAD模型状态）src/api/health/model_health.py
+- [ ] T075 [P] 添加连接数限制和资源保护（最大50并发）src/api/websocket/__init__.py
+- [ ] T076 [P] 实现隐私保护日志规则（音频数据脱敏）src/utils/logging.py
+
+### 性能优化任务
+- [ ] T077 [P] 优化音频帧缓冲和内存使用（16KB限制处理）src/services/processor/__init__.py
+- [ ] T078 [P] 实现进程池监控和动态调整（并发连接优化）src/services/__init__.py
+- [ ] T079 [P] 添加延迟监控和报警（500ms SLA监控）src/utils/metrics.py
+- [ ] T080 [P] 优化WebSocket消息序列化（JSON序列化优化）src/api/websocket/__init__.py
+
+### 文档任务
+- [ ] T081 [P] 编写API文档和示例（WebSocket接口示例）scripts/api_examples.py
+- [ ] T082 [P] 编写部署指南（Docker容器化部署）docs/deployment.md
+- [ ] T083 [P] 编写故障排除指南（常见错误码说明）docs/troubleshooting.md
+- [ ] T084 [P] 更新快速入门指南（完整测试流程）specs/001-websocket-asr/quickstart.md
 
 ## 实施策略
 
-### MVP优先（仅用户故事1）
+### MVP范围（最小可行产品）
+仅实现**用户故事1（实时语音识别）**，提供基本的WebSocket音频流式传输和实时识别功能。这包括：
+- WebSocket网关和连接管理
+- VAD语音活动检测
+- 在线ASR流式处理
+- 基本的数据模型和配置
 
-1. 完成阶段1：设置
-2. 完成阶段2：基础（关键 - 阻塞所有故事）
-3. 完成阶段3：用户故事1
-4. **停止并验证**: 独立测试用户故事1
-5. 如果准备就绪，部署/演示
+### 增量交付计划
+1. **迭代1**: Setup + Foundational + US1核心功能
+   - 项目基础结构
+   - 数据模型和配置
+   - WebSocket连接和音频帧处理
+   - VAD和在线ASR基本集成
 
-### 增量交付
+2. **迭代2**: US1完整功能 + 基本测试
+   - 完善服务层集成
+   - 添加并发连接支持
+   - 实现基本测试套件
 
-1. 完成设置 + 基础 → 基础就绪
-2. 添加用户故事1 → 独立测试 → 部署/演示（MVP！）
-3. 添加用户故事2 → 独立测试 → 部署/演示
-4. 添加用户故事3 → 独立测试 → 部署/演示
-5. 每个故事在不破坏先前故事的情况下增加价值
+3. **迭代3**: US1.5 VAD状态回传功能
+   - VAD状态检测和事件触发
+   - VAD状态消息格式和发布
+   - 客户端状态反馈集成
 
-### 并行团队策略
+4. **迭代4**: US2离线校正功能
+   - EOU检测和离线触发
+   - 离线ASR服务
+   - 最终结果分发
 
-有多名开发人员时：
+5. **迭代5**: 完善和优化
+   - 边界情况处理
+   - 性能优化
+   - 生产就绪功能
 
-1. 团队一起完成设置 + 基础
-2. 一旦基础完成：
-   - 开发人员A：用户故事1
-   - 开发人员B：用户故事2
-   - 开发人员C：用户故事3
-3. 故事独立完成和集成
+### 并行执行示例
+
+**示例1: 开发人员A和B并行工作**
+- A: T019-T023 (数据模型) + T035 (数据模型测试)
+- B: T024-T028 (服务层) + T036 (WebSocket消息验证测试)
+
+**示例2: 开发人员C和D并行工作**
+- C: T029-T034 (API层) + T037-T038 (API测试)
+- D: T039-T045 (US1.5服务层) + T052-T055 (US1.5测试)
+
+**示例3: 开发人员E和F并行工作**
+- E: T056-T062 (US2服务层) + T066-T068 (US2测试)
+- F: T069-T076 (完善阶段错误处理和监控)
+
+**示例4: 开发人员G和H并行工作**
+- G: T077-T080 (性能优化)
+- H: T081-T084 (文档)
+
+## 任务统计
+
+- **总任务数**: 84
+- **Setup阶段**: 10个任务
+- **Foundational阶段**: 8个任务
+- **US1阶段**: 22个任务（增加2个API层任务）
+- **US1.5阶段**: 17个任务（增加2个进程池相关任务）
+- **US2阶段**: 13个任务
+- **完善阶段**: 14个任务
+
+- **并行任务**: 68个 (标记为[P])
+- **顺序任务**: 16个
+
+## 验证检查
+
+✅ 所有任务遵循清单格式：`- [ ] TXXX [P] [US?] 描述`
+✅ 每个任务包含明确文件路径和具体功能描述
+✅ 用户故事按优先级排序（P1, P2）
+✅ 每个阶段有独立测试标准
+✅ 包含依赖关系图和并行执行示例
+✅ 提供MVP范围和增量交付计划
+✅ WebSocket接口参数详细覆盖（请求验证、消息格式、错误处理、连接管理）
+✅ 添加了status字段处理任务（status=0开始，status=1中间，status=2结束并断开连接）
+✅ 添加了VAD状态回传任务（用户故事1.5）
+
+## 下一步
+
+1. 从**阶段1: 项目设置**开始执行任务
+2. 按照依赖关系顺序完成任务
+3. 每个阶段完成后运行相应测试
+4. 定期验证独立测试标准
+5. 根据实施进度调整任务优先级
 
 ---
-
-## 注意事项
-
-- [P] 任务 = 不同文件，无依赖
-- [Story] 标签将任务映射到特定用户故事以实现可追溯性
-- 每个用户故事应独立完成和可测试
-- 在实现前验证测试失败
-- 每个任务或逻辑组后提交
-- 在任何检查点停止以独立验证故事
-- 避免：模糊的任务，相同文件冲突，破坏独立性的跨故事依赖
+*生成于: 2026-01-02*
+*🤖 由 [Claude Code](https://claude.com/claude-code) 生成*

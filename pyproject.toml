@@ -1,10 +1,21 @@
 [project]
 name = "asr-streaming-server"
 version = "0.1.0"
-description = "Add your description here"
+description = "高并发、低延迟的实时语音转录服务，通过WebSocket提供实时音频流式传输"
 readme = "README.md"
-requires-python = "==3.11"
-dependencies = []
+requires-python = ">=3.11,<3.12"
+dependencies = [
+    "fastapi>=0.104.1,<0.105.0",
+    "websockets>=12.0,<13.0",
+    "torch>=2.8.0,<2.9.0",
+    "silero-vad",
+    "funasr>=1.2.9",
+    "numpy>=1.24.0,<1.25.0",
+    "pydantic>=2.5.0,<2.6.0",
+    "pydantic-settings>=2.0.0,<2.1.0",
+    "uvicorn[standard]>=0.24.0,<0.25.0",
+    "prometheus-client>=0.19.0,<0.20.0",
+]
 
 
 
@@ -12,3 +23,45 @@ dependencies = []
 name = "tsinghua"
 url = "https://pypi.tuna.tsinghua.edu.cn/simple/"
 priority = "primary"
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.4.0,<7.5.0",
+    "pytest-asyncio>=0.21.0,<0.22.0",
+    "pytest-cov>=4.1.0,<4.2.0",
+    "ruff>=0.1.0,<0.2.0",
+    "black>=23.0,<24.0",
+    "mypy>=1.6.0,<1.7.0",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[dependency-groups]
+dev = [
+    "pytest>=7.4.4",
+    "pytest-asyncio>=0.21.2",
+]
+
+[tool.ruff]
+line-length = 88
+target-version = "py311"
+
+[tool.ruff.lint]
+select = [
+    "E",  # pycodestyle errors
+    "W",  # pycodestyle warnings
+    "F",  # pyflakes
+    "I",  # isort
+    "B",  # flake8-bugbear
+    "C4", # flake8-comprehensions
+    "UP", # pyupgrade
+]
+ignore = []
+
+[tool.ruff.format]
+quote-style = "double"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src"]

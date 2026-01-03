@@ -1,0 +1,58 @@
+# Git
+.git/
+.gitignore
+
+# Python
+__pycache__/
+*.py[oc]
+*.pyd
+*.so
+*.egg-info/
+build/
+dist/
+wheels/
+.mypy_cache/
+.pytest_cache/
+.coverage
+.coverage.*
+coverage/
+htmlcov/
+
+# Virtual environments
+.venv/
+venv/
+env/
+ENV/
+
+# IDE and editor
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Logs
+*.log
+logs/
+
+# Environment variables
+.env
+.env.local
+.env.*.local
+
+# OS files
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+
+# Temporary files
+*.tmp
+temp/
+tmp/
+
+# Model weights (excluded from Git, but needed in container)
+# Note: weights/ directory should be mounted as volume, not copied

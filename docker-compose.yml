@@ -1,0 +1,35 @@
+version: '3.8'
+
+services:
+  asr-streaming-server:
+    build: .
+    container_name: asr-streaming-server
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./weights:/weights
+      - ./logs:/app/logs
+    environment:
+      - WS_HOST=0.0.0.0
+      - WS_PORT=8000
+      - VAD_WORKERS=4
+      - ONLINE_ASR_WORKERS=2
+      - OFFLINE_ASR_WORKERS=2
+      - MAX_CONNECTIONS=50
+      - AUDIO_FRAME_SIZE_KB=16
+      - LOG_LEVEL=INFO
+      - CUDA_VISIBLE_DEVICES=0
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    networks:
+      - asr-network
+
+
+networks:
+  asr-network:
+    driver: bridge

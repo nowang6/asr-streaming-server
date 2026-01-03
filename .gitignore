@@ -36,3 +36,19 @@ logs/
 .Trashes
 ehthumbs.db
 Thumbs.db
+
+# Python specific
+*.pyd
+*.so
+*.prof*
+.mypy_cache/
+.pytest_cache/
+.coverage
+.coverage.*
+coverage/
+htmlcov/
+
+# Temporary files
+*.tmp
+temp/
+tmp/

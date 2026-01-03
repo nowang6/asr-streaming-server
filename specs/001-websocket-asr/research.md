@@ -1,4 +1,76 @@
-# 研究结果
+# 技术研究文档：基于WebSocket的ASR系统
+
+**功能分支**: `001-websocket-asr`
+**创建日期**: 2025-12-31
+**更新日期**: 2026-01-01
+**状态**: 完成（已根据api_design.md更新）
+
+## 研究概述
+
+本文档记录了实现基于WebSocket的ASR系统所需的技术决策和研究结果。研究涵盖了架构模式、技术集成、性能优化和最佳实践。已根据`api_design.md`中的详细API规范进行更新。
+
+## 研究任务与结果
+
+### 研究任务 0: API协议规范分析（基于api_design.md）
+
+**研究问题**: 如何实现与`api_design.md`完全兼容的WebSocket API协议？
+
+**决策**: 完全遵循`api_design.md`中的请求/响应格式和字段定义
+
+**理由**:
+1. `api_design.md`提供了完整的商业API规范，需要完全兼容现有客户端
+2. 规范的字段定义和数据类型确保系统互操作性
+3. 详细的错误码和状态定义提供清晰的错误处理机制
+
+**关键发现**:
+1. **端点**: `ws(wss)://[ip]:[port]/tuling/ast/v3`
+2. **请求格式**:
+   - `header`: 包含traceId、appId、bizId、status、resIdList
+   - `parameter`: 包含engine参数（如wdec_param_LanguageTypeChoice）
+   - `payload`: 包含audio（base64音频）、text（热词）、swk（声纹库）
+3. **音频规范**:
+   - base64编码，每帧不超过16KB
+   - 建议至少40ms语音
+   - 最后一帧发送空数据通知服务端主动关闭连接
+4. **响应格式**:
+   - `header`: 包含code、message、sid、traceId、status
+   - `payload.result`: 包含segId、bg、ed、ei、ls、metadata、msgtype、sn、vad、ws等字段
+5. **消息类型**:
+   - `sentence`: 最终结果
+   - `Progressive`: 中间结果
+6. **错误码**:
+   - `0`: 成功
+   - `1`: 未知错误（需要扩展更详细的错误码体系）
+
+**实现要点**:
+1. 更新Pydantic模型以支持所有字段
+2. 实现完整的base64音频解码流程
+3. 支持热词（text）和声纹库（swk）参数
+4. 实现消息类型区分（sentence vs Progressive）
+5. 扩展错误码体系（1xxx客户端错误、2xxx服务器错误、3xxx网络错误）
+
+### 研究任务 1: FastAPI + WebSockets集成模式
+
+**研究问题**: 如何在FastAPI中高效集成WebSockets，支持50个并发连接和低延迟音频流处理？
+
+**决策**: 使用FastAPI的WebSocket支持结合`websockets`库，采用异步事件循环处理
+
+**理由**:
+1. FastAPI的WebSocket支持基于Starlette，性能良好且与ASGI标准兼容
+2. `websockets`库提供稳定的WebSocket协议实现和连接管理
+3. 异步处理模型适合I/O密集型任务，避免阻塞事件循环
+4. 支持连接状态管理和优雅的连接关闭
+
+**替代方案考虑**:
+- **Quart（异步Flask）**: FastAPI具有更好的WebSocket支持和性能
+- **Django Channels**: 更重量级，适合复杂实时应用
+- **Tornado**: 性能优秀但生态不如FastAPI丰富
+
+**实现要点**:
+- 使用`@app.websocket("/tuling/ast/v3")`装饰器定义端点
+- 实现连接生命周期管理（连接、消息接收、断开）
+- 添加连接数限制和资源清理逻辑
+- 集成结构化日志记录和错误处理
 
 ## 主要依赖
 
@@ -8,7 +80,7 @@
 - **uv**（依赖管理器，非运行时依赖）
 - **torch** ^2.8.0
 - **silero-vad**（从GitHub或PyPI安装）
-- **funasr** ^0.9.0（用于Paraformer-online和FunASR-Nano）
+- **funasr** ^1.2.9（用于Paraformer-online和FunASR-Nano）
 - **numpy** ^1.24.0
 - **pydantic** ^2.5.0（用于数据验证）
 - **multiprocessing**（标准库）
@@ -120,3 +192,52 @@
 ### 考虑的替代方案
 - **模型服务框架（Triton）**：对此规模来说太重。
 - **HTTP模型端点**：增加网络延迟。
+
+## 技术栈确认
+
+基于以上研究，确认最终技术栈：
+
+1. **Web框架**: FastAPI ^0.104.1 + websockets ^12.0
+2. **VAD模型**: Silero-VAD
+3. **ASR模型**: FunASR (Paraformer-online + FunASR-Nano)
+4. **深度学习**: torch ^2.8.0
+5. **数据处理**: numpy ^1.24.0
+6. **数据验证**: pydantic ^2.5.0
+7. **并发处理**: multiprocessing (标准库)
+8. **依赖管理**: uv
+9. **测试框架**: pytest + pytest-asyncio + pytest-cov
+10. **日志记录**: Python logging + JSON格式化
+
+## 架构模式确认
+
+1. **分层架构**: WebSocket网关 → 服务层 → 模型层
+2. **进程隔离**: VAD、在线ASR、离线ASR独立进程池
+3. **消息传递**: 使用队列进行进程间通信
+4. **无状态网关**: WebSocket网关无会话状态
+5. **双管道处理**: 在线（低延迟）+ 离线（高精度）
+
+## 性能优化策略
+
+1. **模型预加载**: 服务启动时加载所有模型
+2. **连接池管理**: 限制并发连接数（50个）
+3. **音频帧缓冲**: 优化内存使用和GC
+4. **背压控制**: 队列满时丢弃最旧帧，保护系统稳定性
+5. **资源监控**: 实时监控CPU/GPU/内存使用
+
+## 风险与缓解措施
+
+| 风险 | 影响 | 缓解措施 |
+|------|------|----------|
+| 模型推理延迟波动 | 实时性下降 | 监控延迟，动态调整帧大小 |
+| 进程池资源耗尽 | 服务不可用 | 实现背压控制，限制并发任务 |
+| WebSocket连接中断 | 数据丢失 | 实现连接重试和状态恢复 |
+| 模型加载失败 | 服务启动失败 | 添加模型健康检查，支持降级 |
+| 内存泄漏 | 系统崩溃 | 定期内存监控，实现资源清理 |
+
+## 后续研究建议
+
+1. **GPU加速**: 研究模型GPU推理优化
+2. **模型量化**: 探索模型量化减少内存占用
+3. **自适应VAD**: 研究动态VAD阈值调整
+4. **多语言支持**: 评估扩展多语言ASR的可行性
+5. **云端部署**: 研究容器化部署和自动扩缩容
